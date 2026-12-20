@@ -66,7 +66,7 @@ async function page(landscape = false, accent = "#3935c4") {
     }
   }
   async function qr(v: string, x: number, y: number, size: number) {
-    await img(await QRCode.toDataURL(v, { width: 800, margin: 2 }), x, y, size);
+    await img(await QRCode.toDataURL(v, { width: 800, margin: 4 }), x, y, size);
   }
   async function save(name: string) {
     const doc = await PDFDocument.create(),
@@ -82,25 +82,144 @@ async function page(landscape = false, accent = "#3935c4") {
       new Blob([new Uint8Array(await doc.save())], { type: "application/pdf" }),
     );
   }
-  return { line, img, qr, save };
+  return { line, img, qr, save, g };
 }
 export async function ticket({ event: e, order: o }: Pass, t: Ticket) {
-  const { line, qr, img, save } = await page(false, e.settings.accent);
-  line(e.organization || "TrackTheEvent", 155, 43, 800, e.settings.accent);
-  await img(e.settings.logo, 700, 265, 300, 120);
-  line(e.title, 420, 80, 830);
-  line(when(e.starts, e.settings.zone) + " · " + e.settings.zone, 520, 44);
-  line(e.settings.venue, 600);
-  line(t.name, 790, 74, 780);
-  line(
-    e.settings.types.find((x) => x.key === o.type)!.title +
-      " · " +
-      (t.seat || "Unassigned seating"),
-    880,
+  if (e.settings.dynamic || !t.qr)
+    throw Error("Open your live QR code for this ticket.");
+  const { line, qr, img, save, g } = await page();
+  const s = e.settings,
+    ink = "#1e1838";
+  const block = (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    r: number,
+    c: string,
+  ) => {
+    g.beginPath();
+    g.roundRect(x, y, w, h, r);
+    g.fillStyle = c;
+    g.fill();
+  };
+  block(0, 0, 1400, 1950, 0, "#efedff");
+  block(66, 62, 1268, 1826, 62, "white");
+  g.save();
+  g.clip();
+  const bg = g.createLinearGradient(105, 70, 1300, 500);
+  bg.addColorStop(0, "#2c216d");
+  bg.addColorStop(0.7, "#583aed");
+  bg.addColorStop(1, s.accent);
+  g.fillStyle = bg;
+  g.fillRect(65, 60, 1270, 570);
+  g.fillStyle = "#1a104744";
+  g.fillRect(65, 60, 1270, 570);
+  g.save();
+  g.translate(1185, 205);
+  for (let i = 0; i < 10; i++) {
+    g.rotate(Math.PI / 5);
+    block(-13, -109, 26, 109, 0, "#deff76");
+  }
+  g.restore();
+  const wave = (y: number, color: string, width: number) => {
+    g.beginPath();
+    g.moveTo(0, y + 145);
+    g.bezierCurveTo(600, y - 204, 790, y + 347, 1410, y - 40);
+    g.lineWidth = width;
+    g.strokeStyle = color;
+    g.stroke();
+  };
+  wave(463, "#ff734d", 122);
+  wave(538, "#ffaac8", 106);
+  wave(610, "#a2f6db", 95);
+  for (let i = 0; i < 12; i++) wave(475 + i * 11, "#2b1853", 3);
+  g.fillStyle = "#fff";
+  g.fillRect(66, 636, 1268, 1040);
+  block(58, 1780, 1285, 130, 0, ink);
+  g.restore();
+  const left = (
+    text: string,
+    x: number,
+    y: number,
+    size: number,
+    max: number,
+    color = ink,
+    weight = 790,
+  ) => {
+    g.font = weight + " " + size + 'px "Manrope Variable", sans-serif';
+    g.fillStyle = color;
+    g.textAlign = "left";
+    g.fillText(text, x, y, max);
+  };
+  // Fit even lengthy event titles and names into two lines without clipping.
+  function fit(
+    text: string,
+    y: number,
+    size: number,
+    width: number,
+    color = ink,
+  ) {
+    g.font = "800 " + size + 'px "Manrope Variable", sans-serif';
+    if (g.measureText(text).width <= width)
+      return left(text, 140, y, size, width, color);
+    const middle = Math.floor(text.length / 2);
+    const spaces = Array.from(text.matchAll(/ +/g), (m) => m.index!).sort(
+      (a, b) => Math.abs(a - middle) - Math.abs(b - middle),
+    );
+    const cut =
+      spaces.length && Math.abs(spaces[0] - middle) < middle / 2
+        ? spaces[0]
+        : middle;
+    left(text.slice(0, cut), 140, y - size * 0.45, size * 0.8, width, color);
+    left(
+      text.slice(cut).trim(),
+      140,
+      y + size * 0.45,
+      size * 0.8,
+      width,
+      color,
+    );
+  }
+  if (s.logo) {
+    block(137, 108, 92, 92, 18, "white");
+    await img(s.logo, 183, 154, 78, 78);
+  }
+  left(
+    e.organization || "TrackTheEvent",
+    s.logo ? 254 : 140,
+    167,
+    40,
+    770,
+    "#fff",
   );
-  await qr(t.qr!, 700, 1250, 595);
-  line("TICKET  /  " + t.id, 1660, 36);
-  line("Show at entry, checkpoints and exit", 1770, 42, 680, e.settings.accent);
+  fit(e.title, 337, 91, 922, "#fff");
+  const label = (v: string, x: number, y: number) =>
+    left(v, x, y, 28, 690, "#675ca0");
+  label("ATTENDEE", 140, 737);
+  label(t.seat ? "SEAT" : "ADMIT", 1020, 737);
+  fit(t.name, 839, 72, 795);
+  left(t.seat || "01", 1020, 839, 78, 230);
+  left(
+    s.types.find((x) => x.key === o.type)?.title || "Entry pass",
+    140,
+    942,
+    44,
+    1100,
+    "#5a3af1",
+  );
+  block(140, 985, 1120, 3, 0, "#e6e2f4");
+  left(when(e.starts, s.zone) + " · " + s.zone, 140, 1061, 44, 1100);
+  left(s.venue, 140, 1124, 41, 1100, "#524969", 620);
+  for (let i = 112; i < 1285; i += 32) block(i, 1197, 18, 4, 0, "#cbc6df");
+  for (const x of [66, 1334]) block(x - 35, 1164, 70, 70, 35, "#efedff");
+  await qr(t.qr, 400, 1484, 510);
+  label("ENTRY PASS", 740, 1354);
+  left("Show at the gate", 740, 1440, 57, 510);
+  left("Scan at entry, sessions", 740, 1514, 37, 507, "#504873", 620);
+  left("and checkout.", 740, 1567, 37, 507, "#504873", 620);
+  left(short(t.id), 740, 1674, 45, 510);
+  line("TrackTheEvent    /    " + t.id, 1847, 34, 720, "#fff");
   await save("ticket-" + short(t.id));
 }
 export async function certificate(c: Cert) {

@@ -1,18 +1,54 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
-import { Plus, ScanLine, CalendarDays, MapPin } from "lucide-react";
+import { Link, useSearchParams, Navigate } from "react-router-dom";
+import {
+  Plus,
+  ScanLine,
+  CalendarDays,
+  MapPin,
+  Users,
+  CircleCheckBig,
+  Wallet,
+  DoorOpen,
+  Tickets,
+  Hourglass,
+  BadgeCheck,
+  ChartColumn,
+  RotateCcw,
+  CalendarClock,
+  Link2,
+} from "lucide-react";
 import { api, act, Action, Field, Loading, useData, Modal } from "./api";
 import { money, when, type Home, type WorkspaceData } from "./model";
 import { Cover } from "./main";
 export function Stats({ items }: { items: Record<string, string | number> }) {
+  const icons: Record<string, typeof Users> = {
+    Events: CalendarDays,
+    Upcoming: CalendarClock,
+    Registrations: Users,
+    Confirmed: CircleCheckBig,
+    "Available now": Tickets,
+    "On site": DoorOpen,
+    "Simulated sales": Wallet,
+    "Held orders": Hourglass,
+    Refunds: RotateCcw,
+    "Avg. verified": ChartColumn,
+    Eligible: BadgeCheck,
+    Issued: Tickets,
+  };
   return (
-    <div className="stats">
-      {Object.entries(items).map(([title, n]) => (
-        <div key={title} className="stat">
-          <small>{title}</small>
-          <b>{n}</b>
-        </div>
-      ))}
+    <div className="stats" data-count={Object.keys(items).length}>
+      {Object.entries(items).map(([title, n]) => {
+        const Icon = icons[title] || ChartColumn;
+        return (
+          <div key={title} className="stat">
+            <small>
+              <Icon />
+              {title}
+            </small>
+            <b>{n}</b>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -76,6 +112,9 @@ function Admin() {
   );
 }
 export default function Work() {
+  const [params] = useSearchParams(),
+    creating = params.has("create"),
+    scanning = params.has("staff");
   const home = useData<Home>("home"),
     [choice, choose] = useState(localStorage.getItem("org") || ""),
     [create, setCreate] = useState(false),
@@ -85,6 +124,7 @@ export default function Work() {
     home.data?.orgs.find((x) => x.id === choice)?.id || home.data?.orgs[0]?.id;
   const data = useData<WorkspaceData>("workspace", { org }, !!org, 30000);
   if (!home.data) return <Loading error={home.error} />;
+  if (creating && org) return <Navigate replace to={"/edit/" + org} />;
   const switchTo = (id: string) => {
     choose(id);
     localStorage.setItem("org", id);
@@ -93,7 +133,14 @@ export default function Work() {
   return (
     <div className="stack">
       <div className="row spread">
-        <h1>Workspace</h1>
+        <div>
+          <h1>{scanning ? "Check in guests" : "Workspace"}</h1>
+          <p>
+            {scanning
+              ? "Select an assigned event below to open its scanner."
+              : "Create and manage your invitation-only events."}
+          </p>
+        </div>
         <div className="row">
           {org && (
             <select
@@ -109,10 +156,12 @@ export default function Work() {
               ))}
             </select>
           )}
-          <button className="alt" onClick={() => setCreate(true)}>
-            <Plus size={16} />
-            New workspace
-          </button>
+          {org && (
+            <button className="alt" onClick={() => setCreate(true)}>
+              <Plus size={16} />
+              New workspace
+            </button>
+          )}
         </div>
       </div>
       {home.data.assigned.length > 0 && (
@@ -126,12 +175,37 @@ export default function Work() {
           ))}
         </div>
       )}
-      {!org ? (
+      {scanning && !home.data.assigned.length && !org && (
+        <p className="notice">
+          No scanner assignments yet. Ask the organizer to add the email you
+          signed in with under Team.
+        </p>
+      )}
+      {scanning && org && (
         <div className="panel stack">
+          <h2>Your event scanners</h2>
+          {events.length ? (
+            events.map((e) => (
+              <Link className="btn" key={e.id} to={"/scan/" + e.id}>
+                <ScanLine />
+                {e.title}
+              </Link>
+            ))
+          ) : (
+            <p>No events in this workspace yet.</p>
+          )}
+        </div>
+      )}
+      {!org && scanning ? null : !org ? (
+        <div className="panel stack welcome">
+          <span className="tag">
+            <Link2 size={16} />
+            Link-only registration
+          </span>
           <h2>Create your first workspace</h2>
           <p>
             Give your college, team or organization a private space to manage
-            events and attendance.
+            events and attendance. You’ll be able to create your event next.
           </p>
           <button onClick={() => setCreate(true)}>Create workspace</button>
         </div>
@@ -162,6 +236,7 @@ export default function Work() {
             <div className="row">
               <input
                 className="fit"
+                aria-label="Filter events by title"
                 placeholder="Filter by title"
                 value={search}
                 onChange={(e) => filter(e.target.value)}
@@ -181,6 +256,17 @@ export default function Work() {
               </p>
             </div>
           )}
+          {!!events.length &&
+            !events.some((e) =>
+              e.title.toLowerCase().includes(search.toLowerCase()),
+            ) && (
+              <div className="empty">
+                No matching events.
+                <button className="ghost" onClick={() => filter("")}>
+                  Clear filter
+                </button>
+              </div>
+            )}
           <div className="cards">
             {events
               .filter((e) =>

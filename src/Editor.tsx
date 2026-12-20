@@ -30,6 +30,7 @@ import {
   type WorkspaceData,
 } from "./model";
 import Seats from "./Seats";
+import { LockKeyhole } from "lucide-react";
 const steps = [
   "Basics",
   "Schedule",
@@ -80,6 +81,11 @@ export default function Editor() {
       );
     init(true);
   }, [work.data]);
+  useEffect(() => {
+    document
+      .querySelector(".editor [aria-current=step]")
+      ?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [step]);
   if (!ready) return <Loading error={work.error} />;
   const s = e.settings;
   const change = (patch: Partial<EventData>) => set({ ...e, ...patch });
@@ -312,16 +318,23 @@ export default function Editor() {
     });
   }
   return (
-    <div className="stack mid">
+    <div className="stack mid editor">
       <Link className="textlink" to="/work">
         ← Workspace
       </Link>
       <h1>{id ? "Edit event" : "Create an event"}</h1>
+      <div className="step-line">
+        <span>
+          Step {step + 1} of {steps.length}
+        </span>
+        <progress max={steps.length} value={step + 1} />
+      </div>
       <div className="tabs">
         {steps.map((x, i) => (
           <button
             key={x}
             className={step === i ? "" : "alt"}
+            aria-current={step === i ? "step" : undefined}
             onClick={() => next(i)}
           >
             {i + 1}. {x}
@@ -329,7 +342,22 @@ export default function Editor() {
         ))}
       </div>
       <div className="panel stack">
-        <h2>{steps[step]}</h2>
+        <div>
+          <h2>{steps[step]}</h2>
+          <p>
+            {
+              [
+                "Tell guests what to expect and where to meet.",
+                "Add sessions and breaks if your event has a schedule.",
+                "Set prices, group sizes and registration rules.",
+                "Ask for any extra details you need from guests.",
+                "Leave the map empty for general admission.",
+                "Choose how to record attendance and award certificates.",
+                "Check your details before saving.",
+              ][step]
+            }
+          </p>
+        </div>
         {step === 0 && (
           <>
             <details>
@@ -358,7 +386,7 @@ export default function Editor() {
               set={(title) => change({ title })}
             />
             <Field
-              label="Custom URL slug (optional)"
+              label="Event URL name (optional)"
               value={e.slug}
               set={(slug) => change({ slug: slug.toLowerCase() })}
               placeholder={slugify(e.title) || "auto-generated"}
@@ -394,12 +422,13 @@ export default function Editor() {
                   ]),
                 ),
               )}
-              <Field
-                label="Visibility"
-                value={e.visibility}
-                options={["public", "unlisted", "private"]}
-                set={(visibility) => change({ visibility })}
-              />
+              <div className="link-only">
+                <LockKeyhole />
+                <div>
+                  <b>Link-only registration</b>
+                  <p>Publish, then share your invitation link.</p>
+                </div>
+              </div>
             </div>
             <p>
               Enter all times in your device time zone (
@@ -580,7 +609,7 @@ export default function Editor() {
           <>
             <h3>{e.title || "Untitled event"}</h3>
             <p>
-              {e.visibility} · {s.venue} · {when(e.starts, s.zone)} –{" "}
+              Invitation link only · {s.venue} · {when(e.starts, s.zone)} –{" "}
               {when(e.ends, s.zone)}
             </p>
             <p className="pre">{s.description}</p>
@@ -612,7 +641,10 @@ export default function Editor() {
           <button
             className="alt"
             disabled={!step}
-            onClick={() => next(step - 1)}
+            onClick={() => {
+              next(step - 1);
+              window.scrollTo(0, 0);
+            }}
           >
             Back
           </button>

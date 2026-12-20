@@ -92,12 +92,21 @@ export default function Scan() {
       ),
   ) as [string, string][];
   return (
-    <section className="panel narrow stack">
+    <section className="panel narrow stack scanner">
       <Link className="textlink" to="/work">
         ← Workspace
       </Link>
-      <h2>{assignment?.title || manage.data.event.title}</h2>
-      <p>Online scanner · One confirmation per scan</p>
+      <div className="scan-head">
+        <span className="tag">
+          <Camera size={15} /> Pass scanner
+        </span>
+        <h2>{assignment?.title || manage.data.event.title}</h2>
+        <p>
+          {action === "verify"
+            ? "Verify only checks the pass. Choose Entry to check a guest in."
+            : choices.find((x) => x[0] === action)?.[1] + " · " + gate}
+        </p>
+      </div>
       {!camera && (
         <>
           <Field label="Checkpoint or gate" value={gate} set={setGate} />
@@ -153,7 +162,9 @@ export default function Scan() {
           }}
         >
           <Field label="Manual QR value" value={token} set={set} required />
-          <button className="alt">Submit scan</button>
+          <button className="alt" disabled={!token.trim()}>
+            Submit scan
+          </button>
         </form>
       )}
     </section>

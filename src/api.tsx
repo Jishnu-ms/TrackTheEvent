@@ -284,7 +284,7 @@ export function QR({ value }: { value: string }) {
     let alive = true;
     set("");
     import("qrcode")
-      .then((q) => q.toDataURL(value, { margin: 2, width: 360 }))
+      .then((q) => q.toDataURL(value, { margin: 4, width: 640 }))
       .then((x) => {
         if (alive) set(x);
       });

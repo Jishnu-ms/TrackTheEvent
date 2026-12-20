@@ -66,13 +66,16 @@ const api = async (uid, op, p = {}) => {
   }
 };
 const org = async (u) => (await api(u, "org", { name: "Collective" })).id;
+const codes = new Map();
 const create = async (params) => {
   const e = await api(owner, "save", params);
   await api(owner, "state", { event: e.id, state: "published" });
+  codes.set(e.id, e.secret);
   return e;
 };
 const reserve = (event, email = id() + "@example.org", extra = {}) =>
   api(guest, "reserve", {
+    code: codes.get(event),
     event,
     type: "ga",
     guests: [{ email, name: "Joy", consent: true }],
@@ -110,7 +113,7 @@ test("tenant boundaries and private links", async () => {
   await assert.rejects(api(other, "workspace", { org: workspace }));
   await assert.rejects(api(other, "dashboard", { event: e.id }));
   await assert.rejects(api(guest, "event", { slug: e.slug }));
-  await assert.rejects(reserve(e.id));
+  await assert.rejects(reserve(e.id, undefined, { code: undefined }));
   const page = await api(guest, "event", { slug: e.slug, code: e.secret });
   assert.equal(page.secret, undefined);
   assert.equal(page.promo, undefined);
@@ -303,18 +306,37 @@ test("event-specific document retrieval, authorization and deletion", async () =
   };
   await assert.rejects(ask(other, "add", doc));
   const docs = await ask(owner, "add", doc);
+  await assert.rejects(ask(null, "ask", { event: a.id, question: "Parking" }));
   assert.equal(
-    (await ask(null, "ask", { event: a.id, question: "Parking" }))[0].source,
+    (
+      await ask(null, "ask", {
+        event: a.id,
+        code: a.secret,
+        question: "Parking",
+      })
+    )[0].source,
     "Venue",
   );
   assert.equal(
-    (await ask(null, "ask", { event: b.id, question: "Parking" })).length,
+    (
+      await ask(null, "ask", {
+        event: b.id,
+        code: b.secret,
+        question: "Parking",
+      })
+    ).length,
     0,
   );
   await assert.rejects(ask(other, "list", { event: a.id }));
   await ask(owner, "delete", { event: a.id, id: docs[0].id });
   assert.equal(
-    (await ask(null, "ask", { event: a.id, question: "Parking" })).length,
+    (
+      await ask(null, "ask", {
+        event: a.id,
+        code: a.secret,
+        question: "Parking",
+      })
+    ).length,
     0,
   );
 });
@@ -356,6 +378,7 @@ test("rotating pass invalidates an expired code and timed sessions require both 
 test("passport, staff removal, scoped QR permissions and review-only certificate rules", async () => {
   const e = await create(input(workspace, { review: true, sessions: [] }));
   const hold = await api(other, "reserve", {
+    code: e.secret,
     event: e.id,
     type: "ga",
     guests: [{ name: "Buyer", email: "buyer@example.org" }],
@@ -382,4 +405,34 @@ test("passport, staff removal, scoped QR permissions and review-only certificate
   assert.equal((await api(other, "pass", hold)).tickets[0].certificate, null);
   await api(owner, "review", { event: e.id, ticket: t.id });
   assert.ok((await api(other, "pass", hold)).tickets[0].certificate.id);
+});
+
+test("only an invitation unlocks registration, and replacing it preserves existing passes", async () => {
+  const a = await create(input(workspace));
+  const b = await create({ ...input(workspace), visibility: "unlisted" });
+  for (const e of [a, b]) {
+    assert.equal(e.visibility, "private");
+    for (const user of [guest, owner, other]) {
+      assert.deepEqual(await api(user, "discover", { search: e.title }), []);
+      await assert.rejects(api(user, "event", { slug: e.slug }));
+    }
+  }
+  await assert.rejects(api(guest, "event", { slug: a.slug, code: b.secret }));
+  await assert.rejects(reserve(a.id, undefined, { code: b.secret }));
+  const hold = await reserve(a.id);
+  const pass = await pay(hold.access);
+  const rotate = { event: a.id, code: a.secret };
+  for (const user of [other, guest])
+    await assert.rejects(api(user, "renew_invite", rotate));
+  await api(owner, "renew_invite", rotate);
+  await assert.rejects(api(owner, "renew_invite", rotate));
+  await assert.rejects(api(guest, "event", { slug: a.slug, code: a.secret }));
+  await assert.rejects(reserve(a.id));
+  const code = (await read(a.id)).event.secret;
+  assert.notEqual(code, a.secret);
+  assert.equal((await reserve(a.id, undefined, { code })).state, "held");
+  assert.equal(
+    (await api(guest, "pass", { access: hold.access })).tickets[0].qr,
+    pass.tickets[0].qr,
+  );
 });

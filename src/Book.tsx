@@ -1,5 +1,12 @@
 import { useState } from "react";
-import { useNavigate, useParams, Link } from "react-router-dom";
+import { useNavigate, useParams, useLocation, Link } from "react-router-dom";
+import {
+  LockKeyhole,
+  CalendarDays,
+  MapPin,
+  ArrowDown,
+  Ticket,
+} from "lucide-react";
 import { toast } from "sonner";
 import {
   Action,
@@ -62,35 +69,41 @@ export default function Book() {
   const { slug } = useParams(),
     user = useUser(),
     go = useNavigate();
-  const [code, unlock] = useState(
-      new URLSearchParams(location.hash.slice(1)).get("invite") || "",
-    ),
-    [input, enter] = useState("");
+  const loc = useLocation();
+  const code = new URLSearchParams(loc.hash.slice(1)).get("invite") || "";
   const { data: e, error } = useData<PublicEvent>(
     "event",
     { slug, code },
-    true,
+    !!code,
     20000,
   );
   const [cat, choose] = useState(""),
-    [guests, set] = useState<Guest[]>([newGuest()]),
+    [guests, set] = useState<Guest[]>([
+      { ...newGuest(), email: user?.email || "" },
+    ]),
     [answers, answer] = useState<Record<string, any>>({}),
     [promo, apply] = useState(""),
     [donation, give] = useState(0),
     [wait, join] = useState(false),
     [team, name] = useState("");
   live(e?.id);
-  if (!e)
-    return error ? (
-      <div className="panel stack narrow">
+  if (!code || error?.message.startsWith("Event unavailable"))
+    return (
+      <section className="panel stack narrow gate">
+        <i>
+          <LockKeyhole />
+        </i>
         <h2>Invitation required</h2>
-        <p>{error.message}</p>
-        <Field label="Invitation code" value={input} set={enter} />
-        <button onClick={() => unlock(input.trim())}>View event</button>
-      </div>
-    ) : (
-      <Loading />
+        <p>
+          Open the complete invitation link from your organizer. If it no longer
+          works, ask them for a new one.
+        </p>
+        <Link className="btn alt" to="/passport">
+          Find my passes
+        </Link>
+      </section>
     );
+  if (!e) return <Loading error={error} />;
   const s = e.settings,
     t = s.types.find((x) => x.key === cat) || s.types[0],
     assigned = s.layout.some((x) => x.kind === "seat"),
@@ -130,8 +143,25 @@ export default function Book() {
     go("/pass#key=" + order.access);
   };
   const link = location.href;
+  const remaining = Math.max(
+    0,
+    Math.min(
+      e.cap - e.used,
+      assigned
+        ? s.layout.filter(
+            (x) => x.kind === "seat" && !x.blocked && !e.taken[x.key],
+          ).length
+        : e.cap,
+    ),
+  );
+  const upcoming = s.opens && Date.parse(s.opens) > Date.now();
+  const open =
+    ["published", "ongoing"].includes(e.state) &&
+    !upcoming &&
+    Date.parse(e.ends) > Date.now() &&
+    (!s.closes || Date.parse(s.closes) > Date.now());
   return (
-    <div className="split">
+    <div className="split booking">
       <div className="stack">
         <div className="card">
           <Cover e={e} />
@@ -142,10 +172,27 @@ export default function Book() {
             </span>
             <h1>{e.title}</h1>
             <p>Hosted by {e.organization}</p>
-            <b>
-              {when(e.starts, s.zone)} – {when(e.ends, s.zone)} · {s.zone}
-            </b>
-            <p>{s.venue}</p>
+            <div className="fact">
+              <CalendarDays />
+              <div>
+                <b>{when(e.starts, s.zone)}</b>
+                <p>
+                  Until {when(e.ends, s.zone)} · {s.zone}
+                </p>
+              </div>
+            </div>
+            <div className="fact">
+              <MapPin />
+              <b>{s.venue}</b>
+            </div>
+            {open && (
+              <button
+                className="jump"
+                onClick={() => document.getElementById("registration")?.focus()}
+              >
+                Go to registration <ArrowDown size={17} />
+              </button>
+            )}
             <p className="pre">{s.description}</p>
             {s.sessions.length > 0 && <h3>Schedule</h3>}
             {s.sessions.map((x) => (
@@ -180,49 +227,60 @@ export default function Book() {
                   </div>
                 ),
             )}
-            <div className="row">
-              <button className="alt" onClick={() => copy(link)}>
-                Copy link
-              </button>
-              <a
-                className="textlink"
-                href={"https://wa.me/?text=" + encodeURIComponent(link)}
-              >
-                WhatsApp
-              </a>
-              <a
-                className="textlink"
-                href={"mailto:?body=" + encodeURIComponent(link)}
-              >
-                Email
-              </a>
-              {user && (
-                <Action
-                  kind="ghost"
-                  run={async () => {
-                    const reason = prompt("What should we review?");
-                    if (reason) {
-                      await api("report", { event: e.id, reason, code });
-                      toast.success("Report submitted");
-                    }
-                  }}
+            <details>
+              <summary>Share invitation</summary>
+              <p>Anyone you send the link to can open this event.</p>
+              <div className="row">
+                <button className="alt" onClick={() => copy(link)}>
+                  Copy link
+                </button>
+                <a
+                  className="textlink"
+                  href={"https://wa.me/?text=" + encodeURIComponent(link)}
                 >
-                  Report
-                </Action>
-              )}
-            </div>
+                  WhatsApp
+                </a>
+                <a
+                  className="textlink"
+                  href={"mailto:?body=" + encodeURIComponent(link)}
+                >
+                  Email
+                </a>
+              </div>
+            </details>
+            {user && (
+              <Action
+                kind="ghost"
+                run={async () => {
+                  const reason = prompt("What should we review?");
+                  if (reason) {
+                    await api("report", { event: e.id, reason, code });
+                    toast.success("Report submitted");
+                  }
+                }}
+              >
+                Report
+              </Action>
+            )}
           </section>
         </div>
         {s.chat && <Chat event={e.id!} code={code} />}
       </div>
-      <section className="panel stack">
+      <section id="registration" tabIndex={-1} className="panel stack">
         <div className="row spread">
-          <h2>Register</h2>
-          <span className="tag">{Math.max(0, e.cap - e.used)} spots left</span>
+          <h2 className="row">
+            <Ticket size={24} /> Register
+          </h2>
+          <span className="tag">
+            {remaining} {remaining === 1 ? "spot" : "spots"} left
+          </span>
         </div>
-        {!["published", "ongoing"].includes(e.state) ||
-        Date.parse(e.ends) <= Date.now() ? (
-          <p>Registration is closed. Event status · {e.state}</p>
+        {!open ? (
+          <p>
+            {upcoming
+              ? "Registration opens " + when(s.opens, s.zone) + " · " + s.zone
+              : "Registration is closed. Event status · " + e.state}
+          </p>
         ) : (
           <>
             {e.conflict && (
@@ -233,10 +291,14 @@ export default function Book() {
             {!user && (
               <p>
                 Continue as a guest or{" "}
-                <Link className="textlink" to="/login">
+                <Link
+                  className="textlink"
+                  to="/login"
+                  state={{ invite: loc.pathname + loc.search + loc.hash }}
+                >
                   sign in
                 </Link>{" "}
-                to keep this in your passport.
+                to save this booking in My passes.
               </p>
             )}
             <Field
@@ -388,8 +450,11 @@ export default function Book() {
                 set={join}
               />
             )}
-            <div className="row spread">
-              <b>Subtotal</b>
+            <div className="row spread total">
+              <b>
+                Subtotal · {guests.length}{" "}
+                {guests.length === 1 ? "ticket" : "tickets"}
+              </b>
               <h2>{money(total)}</h2>
             </div>
             <small>

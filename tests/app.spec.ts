@@ -76,13 +76,23 @@ test.beforeAll(async () => {
   await q("insert into auth.users(id,email) values($1,$2)", [owner, email]);
 });
 test.afterAll(() => db.end());
-test("responsive empty directory", async ({ page }) => {
+test("responsive home with no event discovery", async ({ page }) => {
   await bridge(page);
+  const queries: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/rpc/track") && r.method() === "POST")
+      queries.push(r.postDataJSON().op);
+  });
   await page.goto("/");
-  await expect(page.getByText("No public events scheduled yet")).toBeVisible();
+  await expect(page.getByText("Got an invitation?")).toBeVisible();
+  await expect(page.locator('a[href*="/e/"],input[type=search]')).toHaveCount(
+    0,
+  );
+  await page.evaluate(() => document.fonts.ready);
+  expect(queries).not.toContain("discover");
   await page.screenshot({ path: "test-results/desktop.png", fullPage: true });
   await page.setViewportSize({ width: 375, height: 815 });
-  await expect(page.getByText("Host an event")).toBeVisible();
+  await expect(page.getByText("Create event")).toBeVisible();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(375);
@@ -97,6 +107,7 @@ test("organizer to guest, QR, mandatory checkpoint, checkout and public certific
   await bridge(page, true);
   await page.goto("/work");
   await page.getByLabel("Email").fill(email);
+  await page.screenshot({ path: "test-results/login.png" });
   await page.getByLabel("Password").fill("test-only");
   await click("Sign in");
   await click("Create workspace");
@@ -112,6 +123,7 @@ test("organizer to guest, QR, mandatory checkpoint, checkout and public certific
     new Date(Date.now() + n * 60000).toISOString().slice(0, 16);
   await page.getByLabel("Event starts").fill(local(-1));
   await page.getByLabel("Event ends").fill(local(10));
+  await page.screenshot({ path: "test-results/editor.png", fullPage: true });
   await click("2. Schedule");
   await click("Add session");
   await click("3. Tickets");
@@ -128,23 +140,52 @@ test("organizer to guest, QR, mandatory checkpoint, checkout and public certific
   const e = (
     await q("select * from tte.events where title='Listening Studio'")
   )[0];
+  await click("Share");
+  const invitation = await page.getByLabel("Invitation link").inputValue();
+  expect(invitation).toContain("/e/" + e.slug + "#invite=" + e.secret);
+  await click("Close");
   const guest = await browser.newPage({
     viewport: { width: 393, height: 850 },
   });
   await bridge(guest);
   await guest.goto("http://127.0.0.1:4173/e/" + e.slug);
+  await expect(
+    guest.getByRole("heading", { name: "Invitation required" }),
+  ).toBeVisible();
+  await expect(guest.getByLabel("Full name")).toHaveCount(0);
+  await guest.goto(invitation);
+  await expect(guest.getByText("8 spots left")).toBeVisible();
+  await guest.getByRole("button", { name: "Go to registration" }).click();
+  await expect(guest.locator("#registration")).toBeFocused();
   await guest.getByLabel("Full name").fill("Sample Attendee");
   await guest.getByLabel("Email").fill("guest@event.test");
   await guest.getByLabel(/Show my name/).check();
   await guest.getByRole("button", { name: /^A1 / }).click();
   await guest.screenshot({ path: "test-results/booking.png", fullPage: true });
   await guest.getByRole("button", { name: "Reserve tickets" }).click();
+  await expect(guest.getByText("Complete checkout")).toBeVisible();
+  await guest.screenshot({ path: "test-results/checkout.png", fullPage: true });
   await guest.getByRole("button", { name: /Simulate payment/ }).click();
   await expect(guest.getByAltText("QR code")).toBeVisible();
+  await guest.screenshot({ path: "test-results/ticket.png", fullPage: true });
+  await guest
+    .getByAltText("QR code")
+    .screenshot({ path: "test-results/mobile-qr.png" });
+  await guest.getByRole("button", { name: "Enlarge QR code" }).click();
+  await expect(guest.getByRole("dialog").getByAltText("QR code")).toBeVisible();
+  await guest.getByRole("button", { name: "Close" }).click();
+  for (const width of [320, 375, 768, 1280]) {
+    await guest.setViewportSize({ width, height: 850 });
+    expect(
+      await guest.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+  }
+  await guest.screenshot({ path: "test-results/wide.png", fullPage: true });
   const pdf = async (label: string) => {
     const wait = guest.waitForEvent("download");
     await guest.getByRole("button", { name: label }).click();
     const dl = await wait;
+    if (label.includes("ticket")) await dl.saveAs("test-results/ticket.pdf");
     expect(
       readFileSync(await dl.path())
         .subarray(0, 4)
@@ -153,6 +194,35 @@ test("organizer to guest, QR, mandatory checkpoint, checkout and public certific
   };
   await pdf("Download ticket PDF");
   const t = (await q("select * from tte.tickets where event=$1", [e.id]))[0];
+  await click("Share");
+  page.once("dialog", (dialog) => dialog.accept());
+  await click("Replace invitation link");
+  await expect(page.getByLabel("Invitation link")).not.toHaveValue(invitation);
+  const revised = await page.getByLabel("Invitation link").inputValue();
+  await click("Close");
+  const member = await browser.newPage({
+    viewport: { width: 375, height: 812 },
+  });
+  await bridge(member, true);
+  await member.goto(invitation);
+  await expect(member.getByText("Invitation required")).toBeVisible();
+  await member.goto(revised);
+  await member
+    .getByRole("link", { name: "Sign in", exact: true })
+    .last()
+    .click();
+  await member.getByLabel("Email").fill(email);
+  await member.getByLabel("Password").fill("test-only");
+  await member.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(member).toHaveURL(revised);
+  await expect(member.getByLabel("Full name")).toBeVisible();
+  await member.goto("http://127.0.0.1:4173/work?staff=1");
+  await member
+    .getByRole("link", { name: "Listening Studio", exact: true })
+    .click();
+  await expect(member.getByLabel("Manual QR value")).toBeVisible();
+  await member.screenshot({ path: "test-results/scanner.png", fullPage: true });
+  await member.close();
   await page.getByRole("link", { name: "Scanner" }).click();
   for (const action of ["entry", "checkpoint", "exit"]) {
     await page.getByLabel("Action").selectOption(action);

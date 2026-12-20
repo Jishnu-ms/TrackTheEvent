@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link2, LockKeyhole, RefreshCw } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { ScanLine, Share2 } from "lucide-react";
 import {
@@ -22,6 +23,7 @@ import {
   useData,
   live,
   client,
+  refresh,
 } from "./api";
 import { Stats } from "./Work";
 import {
@@ -368,9 +370,15 @@ export default function Manage() {
       <Link className="textlink" to="/work">
         ← Workspace
       </Link>
-      <div className="row spread">
+      <div className="row spread management">
         <div>
-          <span className="tag">{e.state}</span>
+          <div className="row">
+            <span className="tag">{e.state}</span>
+            <small className="row">
+              <LockKeyhole size={14} />
+              Link only
+            </small>
+          </div>
           <h1>{e.title}</h1>
           <p>
             {when(e.starts, s.zone)} · {s.venue}
@@ -381,6 +389,12 @@ export default function Manage() {
             <ScanLine size={18} />
             Scanner
           </Link>
+          {["published", "ongoing"].includes(e.state) && (
+            <button onClick={() => copy(link)}>
+              <Link2 size={18} />
+              Copy invite link
+            </button>
+          )}
           <button className="alt" onClick={() => toggle(true)}>
             <Share2 size={17} />
             Share
@@ -442,7 +456,13 @@ export default function Manage() {
               Confirmed: confirmed.length,
               "Available now": Math.max(
                 0,
-                e.cap - all.filter((t) => t.active).length,
+                Math.min(
+                  e.cap,
+                  s.layout.some((x) => x.kind === "seat")
+                    ? s.layout.filter((x) => x.kind === "seat" && !x.blocked)
+                        .length
+                    : e.cap,
+                ) - all.filter((t) => t.active).length,
               ),
               "On site": confirmed.filter((t) => t.progress.inside).length,
               "Simulated sales":
@@ -743,7 +763,7 @@ export default function Manage() {
           <section className="panel stack">
             <h3>Event controls</h3>
             <div className="row">
-              <Link className="btn alt" to={"/e/" + e.slug}>
+              <Link className="btn alt" to={link}>
                 Preview
               </Link>
               {!all.length && (
@@ -795,8 +815,17 @@ export default function Manage() {
                 Publish the event before inviting attendees.
               </p>
             )}
+            <p>
+              Only people with this link or its QR code can open the event.
+              Anyone with the link can forward it.
+            </p>
             <QR value={link} />
-            <p>{link}</p>
+            <input
+              aria-label="Invitation link"
+              readOnly
+              value={link}
+              onFocus={(e) => e.target.select()}
+            />
             <button onClick={() => copy(link)}>Copy registration link</button>
             <div className="row">
               <a
@@ -811,10 +840,28 @@ export default function Manage() {
               >
                 WhatsApp
               </a>
-              <Link className="textlink" to={"/e/" + e.slug}>
+              <Link className="textlink" to={link}>
                 Preview
               </Link>
             </div>
+            <hr />
+            <Action
+              kind="ghost"
+              run={async () => {
+                if (
+                  !confirm(
+                    "Replace this invitation? The old link and registration QR will stop working. Existing bookings and passes will stay valid.",
+                  )
+                )
+                  return;
+                await api("renew_invite", { event, code: e.secret });
+                await refresh();
+                toast.success("New link ready to share");
+              }}
+            >
+              <RefreshCw size={16} />
+              Replace invitation link
+            </Action>
           </div>
         </Modal>
       )}

@@ -1,32 +1,32 @@
 # Deployment and verification record
 
-20 December 2026 · [Live site](https://tracktheevent.pages.dev/) · [Deployed application revision](https://github.com/Jishnu-ms/TrackTheEvent/commit/eff05e4be22bb4a23c74af3571f0d6cdb8b9d5bf)
+20 December 2026 · [Live site](https://tracktheevent.pages.dev/) · [Original deployment revision](https://github.com/Jishnu-ms/TrackTheEvent/commit/eff05e4be22bb4a23c74af3571f0d6cdb8b9d5bf)
 
 ## Hosted services
 
 | Check | Result |
 | --- | --- |
 | Supabase | Jishnu organization, Free plan, project nnquiyhcwkvmohflqbpa in eu-central-1. Project reported healthy |
-| Database | All four tracked migrations applied. Local filenames match remote migration history |
+| Database | Five tracked migrations applied, including the invitation rules for all new and existing events |
 | Auth | Email sign-up enabled, confirmation required. Google disabled at inspection. Delivery to outside addresses has not been verified |
 | Storage | Public tte-brand and private tte-forms present. File access and MIME restrictions configured. Live upload and signed download still need a signed-in test |
 | Realtime | tte_updates in supabase_realtime. Two-device hosted synchronization still needs verification |
 | Maintenance | One-minute job installed. Hosted execution history reported success |
 | Security | No Supabase security warnings after hardening. Private tables intentionally have deny-all RLS with no direct data policies. Anonymous checks denied direct ticket reads, order updates and maintenance execution |
-| Public API | Discovery returned HTTP 200 with an empty result. Unknown certificate lookup returned no certificate. No production test orders or demo events were inserted |
+| Public API | Discovery returned HTTP 200 with an empty result after the invitation migration. The live event access check rejected a blank code and accepted the matching invitation. Unknown certificate lookup returned no certificate. No production test orders or demo events were inserted |
 | Edge Function | assistant active, missing authorization returned HTTP 401. Function validates the caller through the ownership RPC. No Gemini secret configured |
-| Frontend | Cloudflare Pages Direct Upload succeeded for all 24 files. Live browser loaded the Supabase-backed directory. No Git auto-deployment configured |
+| Frontend | Cloudflare Pages Direct Upload hosts the production build. No Git auto-deployment configured |
 | Money | INR simulation exclusively. No payment-provider accounts, merchant keys, live charges or upgrades created |
 
 ## Public URL verification
 
-The root, /login, /work, /passport, /reset and /verify/unknown returned HTTP 200 and matched the local production index byte-for-byte. The main JavaScript and CSS bundles also matched. These are route and artifact checks. They do not verify a signed-in session or recovery email.
+At the original deployment, the root, /login, /work, /passport, /reset and /verify/unknown returned HTTP 200 and matched the local production index byte-for-byte. The main JavaScript and CSS bundles also matched. These are route and artifact checks. They do not verify a signed-in session or recovery email.
 
 ## Local checks
 
 - Seven Vitest cases cover group seat suggestions, normalization, validation and default policy.
-- Nine integration tests execute the SQL migrations against disposable PostgreSQL 16 with pgvector and isolated identities. Tests cover staff permissions, tenant and document isolation, private events, concurrent seat and capacity contention, expired holds, duplicate orders and scans, approval, refunds, waitlists, coupon limits, re-entry, breaks, missing checkout, timed sessions, review, revocation, rotation and eligibility.
-- Two Chromium Playwright scenarios exercise responsive discovery plus a workspace-to-certificate workflow. Browser tests replace Supabase Auth and network transport with controlled fixtures. The RPCs run in PostgreSQL. They use manual QR token input, verify PDF file headers and move the test event boundaries to the recorded scans. Physical scanning, real-time scheduling over a full event and live email confirmation are separate release checks.
+- Ten integration tests execute the SQL migrations against disposable PostgreSQL 16 with pgvector and isolated identities. Tests cover staff permissions, tenant and document isolation, link-only registration, invitation replacement, concurrent seat and capacity contention, expired holds, duplicate orders and scans, approval, refunds, waitlists, coupon limits, re-entry, breaks, missing checkout, timed sessions, review, revocation, rotation and eligibility.
+- Two Chromium Playwright scenarios exercise a responsive homepage without event discovery plus a workspace-to-certificate workflow. Browser tests replace Supabase Auth and network transport with controlled fixtures. The RPCs run in PostgreSQL. They use manual QR token input, verify PDF file headers and move the test event boundaries to the recorded scans. Physical scanning, real-time scheduling over a full event and live email confirmation are separate release checks.
 
 ## Remaining release checks and limits
 

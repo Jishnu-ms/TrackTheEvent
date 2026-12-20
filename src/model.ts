@@ -244,7 +244,7 @@ export function draft(org: string): EventData {
     starts: d.toISOString(),
     ends: new Date(+d + 7200000).toISOString(),
     cap: 100,
-    visibility: "public",
+    visibility: "private",
     state: "draft",
     promo: "",
     discount: 0,
@@ -311,11 +311,10 @@ export function adjacent(
   return [];
 }
 export function eventLink(e: EventData) {
+  if (!e.secret)
+    throw Error("Open this event in your workspace to share its link.");
   return (
-    location.origin +
-    "/e/" +
-    e.slug +
-    (e.visibility === "private" ? "#invite=" + e.secret : "")
+    location.origin + "/e/" + encodeURIComponent(e.slug) + "#invite=" + e.secret
   );
 }
 export const short = (id: string) => id.slice(0, 8).toUpperCase();

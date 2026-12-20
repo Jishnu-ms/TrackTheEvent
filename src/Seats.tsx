@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { toast } from "sonner";
 import { Field, Action, api, act } from "./api";
 import { adjacent, type ElementItem, type WorkspaceData } from "./model";
@@ -65,8 +65,22 @@ export default function Seats({
     set?.([...items, ...list]);
     focusOn(list[0].key);
   }
-  const w = Math.max(560, ...items.map((i) => i.x + 100)),
-    h = Math.max(250, ...items.map((i) => i.y + 70));
+  const w = Math.max(
+      set ? 560 : 160,
+      ...items.map((i) => i.x + (i.kind === "seat" ? 30 : 82)),
+    ),
+    h = Math.max(
+      set ? 250 : 88,
+      ...items.map((i) => i.y + (i.kind === "seat" ? 36 : 80)),
+    );
+  const fit = () => {
+    if (!pan.current) return;
+    scale(Math.max(0.72, Math.min(1, (pan.current.clientWidth - 1) / w)));
+    pan.current.scrollTo(0, 0);
+  };
+  useEffect(() => {
+    if (!set) fit();
+  }, [w, !!set]);
   return (
     <div className="stack">
       {set && (
@@ -123,7 +137,7 @@ export default function Seats({
           </p>
         </>
       )}
-      <div className="row">
+      <div className="row seat-options">
         <button
           className="alt"
           aria-label="Zoom out"
@@ -139,6 +153,11 @@ export default function Seats({
         >
           +
         </button>
+        {!set && (
+          <button className="alt" onClick={fit}>
+            Fit
+          </button>
+        )}
         {pick && (
           <button
             className="ghost"
@@ -148,25 +167,28 @@ export default function Seats({
               else toast.error("No adjacent seats available");
             }}
           >
-            Suggest adjacent seats
+            {count > 1 ? "Suggest adjacent seats" : "Suggest a seat"}
           </button>
         )}
       </div>
       <div
-        className="scroll"
+        className="scroll seat-map"
         ref={pan}
         style={{
           border: "1px solid #dfe1ed",
           borderRadius: 14,
           maxHeight: 480,
-          background: "#f7f8fc",
         }}
       >
         <svg
           width={w * zoom}
           height={h * zoom}
           viewBox={"0 0 " + w + " " + h}
-          style={{ maxWidth: "none", touchAction: set ? "none" : "auto" }}
+          style={{
+            maxWidth: "none",
+            margin: "auto",
+            touchAction: set ? "none" : "auto",
+          }}
           onPointerMove={(e) => {
             const d = drag.current;
             if (!d || !set) return;
@@ -206,6 +228,8 @@ export default function Seats({
                 }}
                 tabIndex={set || !disabled ? 0 : -1}
                 role="button"
+                aria-pressed={active}
+                aria-disabled={!set && disabled}
                 aria-label={
                   s.key +
                   " " +
@@ -215,7 +239,10 @@ export default function Seats({
                   s.extra
                 }
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") click();
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    click();
+                  }
                 }}
                 onClick={click}
                 onPointerDown={(e) => {
@@ -244,7 +271,7 @@ export default function Seats({
                   rx={s.kind === "table" ? 18 : 7}
                   fill={
                     active
-                      ? "#3b35c4"
+                      ? "#5838eb"
                       : taken[s.key] === "held"
                         ? "#ffdb8e"
                         : disabled
@@ -278,10 +305,29 @@ export default function Seats({
           })}
         </svg>
       </div>
-      <small>
-        White = available · Green = accessible · Gold = held · Grey =
-        unavailable · Blue = selected. Prices are additions to the ticket price.
-      </small>
+      <div className="seat-key">
+        {Object.entries({
+          Available: "#fff",
+          Selected: "#5838eb",
+          Held: "#ffdb8e",
+          Unavailable: "#d9dce6",
+          Accessible: "#c6f5de",
+        }).map(([label, color]) => (
+          <span key={label}>
+            <i style={{ backgroundColor: color }} />
+            {label}
+          </span>
+        ))}
+      </div>
+      {pick && (
+        <small>
+          {selected.length} of {count} selected
+          {selected.length ? " · " + selected.join(", ") : ""}
+          {items.some((i) => i.extra > 0)
+            ? " · Seat fees are added to your ticket price."
+            : ""}
+        </small>
+      )}
       {set && current && (
         <div className="slab stack">
           <div className="grid3">

@@ -16,16 +16,17 @@ import {
   Link,
   NavLink,
   useNavigate,
-  useSearchParams,
   useLocation,
 } from "react-router-dom";
 import {
   ArrowUpRight,
   ArrowRight,
-  Search,
-  MapPin,
-  Ticket,
-  CalendarDays,
+  Home as House,
+  LayoutDashboard,
+  Tickets,
+  Link2,
+  ScanLine,
+  Plus,
   LogOut,
   UserRound,
   MoveUpRight,
@@ -33,6 +34,7 @@ import {
 import { Toaster, toast } from "sonner";
 import "@fontsource-variable/manrope";
 import "./style.css";
+import { BadgeArt, Ribbons } from "./Artwork";
 import {
   Auth,
   client,
@@ -46,7 +48,7 @@ import {
   Action,
   saveFile,
 } from "./api";
-import { money, when, categories, type EventData, type Home } from "./model";
+import { type EventData, type Home } from "./model";
 import type { User } from "@supabase/supabase-js";
 const Work = lazy(() => import("./Work")),
   Editor = lazy(() => import("./Editor")),
@@ -71,7 +73,8 @@ class Boundary extends Component<{ children: ReactNode }, { bad: boolean }> {
   }
 }
 function Header() {
-  const user = useUser();
+  const user = useUser(),
+    loc = useLocation();
   return (
     <header>
       <nav>
@@ -81,17 +84,24 @@ function Header() {
         </Link>
         <div className="links">
           <NavLink to="/" end>
-            Explore
+            <House />
+            Home
           </NavLink>
-          <NavLink to="/passport">My passport</NavLink>
-          <NavLink to="/work">Workspace</NavLink>
+          <NavLink to="/passport">
+            <Tickets />
+            My passes
+          </NavLink>
+          <NavLink to="/work">
+            <LayoutDashboard />
+            Workspace
+          </NavLink>
         </div>
         <div className="row">
           {user ? (
             <>
               <Link to="/account" aria-label="Account" className="btn alt">
                 <UserRound size={17} />
-                {user.email?.split("@")[0].slice(0, 14)}
+                <span>{user.email?.split("@")[0].slice(0, 14)}</span>
               </Link>
               <button
                 className="ghost"
@@ -107,7 +117,15 @@ function Header() {
               </button>
             </>
           ) : (
-            <Link className="btn dark" to="/login">
+            <Link
+              className="btn dark"
+              to="/login"
+              state={
+                loc.pathname.startsWith("/e/")
+                  ? { invite: loc.pathname + loc.search + loc.hash }
+                  : null
+              }
+            >
               Sign in <ArrowUpRight size={16} />
             </Link>
           )}
@@ -124,165 +142,79 @@ export function Cover({ e }: { e: EventData }) {
       className="cover poster"
       style={{ backgroundColor: e.settings.accent }}
     >
+      <Ribbons />
       <b>{e.settings.category}</b>
-      <span>
-        <Star />
-      </span>
     </div>
   );
 }
-function Star() {
+
+function Landing() {
   return (
-    <svg viewBox="0 0 144 144" width="138" height="138" aria-hidden>
-      {Array.from({ length: 12 }, (_, i) => (
-        <path
-          key={i}
-          d="M63 4h18l-2 68H65Z"
-          fill="currentColor"
-          transform={"rotate(" + i * 30 + " 72 72)"}
-        />
-      ))}
-    </svg>
-  );
-}
-function Discover() {
-  const [term, setTerm] = useState(""),
-    [search, setSearch] = useState(""),
-    [page, setPage] = useState(0),
-    [cat, setCat] = useState("All categories");
-  const events = useData<EventData[]>("discover", {
-    search,
-    offset: 24 * page,
-  });
-  const list = events.data?.filter(
-    (e) => cat === "All categories" || e.settings.category === cat,
-  );
-  return (
-    <>
+    <div className="landing">
       <section className="hero">
-        <div>
-          <div className="eyebrow">
-            <span /> EVENT DISCOVERY
-          </div>
+        <div className="pitch">
           <h1>
-            Find your next
+            From invite
             <br />
-            <em>live experience.</em>
+            to{" "}
+            <em>
+              check-in.
+              <svg viewBox="0 0 336 22" aria-hidden="true">
+                <path
+                  d="M4 17Q141 -5 332 12Q131 5 4 20Z"
+                  fill="#ff623c"
+                  stroke="#ff623c"
+                  strokeWidth="3"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </em>
           </h1>
           <p>
-            Explore events, reserve your seat and keep every pass in one place.
+            Create private events, invite guests with a link and check them in
+            with a quick QR scan.
           </p>
-          <form
-            className="search"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setPage(0);
-              setSearch(term);
-            }}
-          >
-            <Search />
-            <input
-              aria-label="Search events"
-              placeholder="Search events by name"
-              value={term}
-              onChange={(e) => setTerm(e.target.value)}
-            />
-            <button className="dark">Search</button>
-          </form>
-        </div>
-        <div aria-hidden className="art">
-          <div className="orbit" />
-          <div className="orbit second" />
-          <div className="stub behind" />
-          <div className="stub">
-            <div className="strip">
-              <Ticket />
-              TRACK THE EVENT <ArrowUpRight />
-            </div>
-            <div className="bigstar">
-              <Star />
-            </div>
-            <div className="perforation" />
-            <div className="strip">
-              <strong>ADMIT ONE</strong>
-              <div className="barcode" />
-            </div>
-          </div>
-          <div className="spark">✦</div>
-          <div className="spark small">✦</div>
-        </div>
-      </section>
-      <div className="row spread heading">
-        <h2>{search ? "Search results" : "Upcoming events"}</h2>
-        <select
-          aria-label="Category"
-          className="fit"
-          value={cat}
-          onChange={(e) => setCat(e.target.value)}
-        >
-          {["All categories", ...categories].map((c) => (
-            <option key={c}>{c}</option>
-          ))}
-        </select>
-      </div>
-      {!list ? (
-        <Loading error={events.error} />
-      ) : list.length ? (
-        <div className="cards">
-          {list.map((e) => (
-            <Link className="card" key={e.id} to={"/e/" + e.slug}>
-              <Cover e={e} />
-              <div className="pad">
-                <div className="row spread">
-                  <span className="tag">{e.settings.category}</span>
-                  <b>
-                    {money(Math.min(...e.settings.types.map((t) => t.price)))}
-                  </b>
-                </div>
-                <h3>{e.title}</h3>
-                <p>
-                  <CalendarDays />
-                  {when(e.starts, e.settings.zone)}
-                </p>
-                <p>
-                  <MapPin />
-                  {e.settings.venue}
-                </p>
-              </div>
+          <div className="row">
+            <Link to="/work?create=1" className="btn">
+              <Plus size={20} />
+              Create event
             </Link>
-          ))}
-        </div>
-      ) : (
-        <div className="empty">
-          <CalendarDays />
-          <div>
-            <h3>
-              {search || cat !== "All categories"
-                ? "No matching events"
-                : "No public events scheduled yet"}
-            </h3>
-            <p>
-              {search
-                ? "Try a different name."
-                : "Hosting an event? Publish it from your workspace."}
-            </p>
+            <Link to="/passport" className="btn alt">
+              <Tickets size={19} />
+              My passes
+            </Link>
           </div>
-          <Link className="btn alt" to="/work">
-            Host an event <MoveUpRight size={16} />
-          </Link>
         </div>
-      )}
-      <div className="row">
-        {!!page && (
-          <button className="alt" onClick={() => setPage(page - 1)}>
-            Previous
-          </button>
-        )}
-        {events.data?.length === 24 && (
-          <button onClick={() => setPage(page + 1)}>Next</button>
-        )}
-      </div>
-    </>
+        <BadgeArt />
+      </section>
+      <section className="routes" aria-label="Quick start">
+        <div>
+          <i>
+            <Link2 />
+          </i>
+          <h3>Got an invitation?</h3>
+          <p>
+            Open the link your organizer sent you to see the event and register.
+          </p>
+        </div>
+        <Link to="/work">
+          <i>
+            <LayoutDashboard />
+          </i>
+          <MoveUpRight />
+          <h3>Organizer workspace</h3>
+          <p>Share invitation links, manage bookings and track attendance.</p>
+        </Link>
+        <Link to="/work?staff=1">
+          <i>
+            <ScanLine />
+          </i>
+          <MoveUpRight />
+          <h3>Check in guests</h3>
+          <p>Choose your event to scan passes at the door or at a session.</p>
+        </Link>
+      </section>
+    </div>
   );
 }
 function Login({ reset = false }: { reset?: boolean }) {
@@ -292,13 +224,35 @@ function Login({ reset = false }: { reset?: boolean }) {
     [busy, setBusy] = useState(false);
   const go = useNavigate(),
     loc = useLocation(),
-    [params] = useSearchParams(),
     user = useUser();
+  // Keep the invitation out of all auth provider and email redirect URLs.
+  const returning =
+    loc.pathname === "/login" &&
+    typeof loc.state?.invite === "string" &&
+    loc.state.invite.startsWith("/e/");
   const next =
-    loc.pathname === "/login" ? "/work" : loc.pathname + loc.search + loc.hash;
+    reset || loc.pathname === "/login" ? "/work" : loc.pathname + loc.search;
+  const destination = returning ? loc.state.invite : next;
+  const oauthDestination = () => {
+    if (returning)
+      sessionStorage.setItem(
+        "resumeInvite",
+        JSON.stringify({ url: destination, expires: Date.now() + 600000 }),
+      );
+    return location.origin + (returning ? "/login" : next);
+  };
   useEffect(() => {
-    if (user && !reset && loc.pathname === "/login")
-      go("/work", { replace: true });
+    if (user && !reset && loc.pathname === "/login") {
+      const saved = sessionStorage.getItem("resumeInvite");
+      sessionStorage.removeItem("resumeInvite");
+      const back = saved && JSON.parse(saved);
+      go(
+        !returning && back?.expires > Date.now() && back.url?.startsWith("/e/")
+          ? back.url
+          : destination,
+        { replace: true },
+      );
+    }
   }, [user]);
   const submit = async () => {
     setBusy(true);
@@ -325,67 +279,100 @@ function Login({ reset = false }: { reset?: boolean }) {
       ) {
         toast.success("Check your email for a link.");
         setMode("Sign in");
-      } else go(next, { replace: true });
+      } else if (loc.pathname !== "/login") go(next, { replace: true });
     });
     setBusy(false);
   };
   return (
-    <div className="panel narrow stack">
-      <span className="tag">TrackTheEvent</span>
-      <h1>{mode}</h1>
-      <form
-        className="stack"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        {!reset && (
-          <Field label="Email" value={email} set={set} required type="email" />
-        )}
-        {mode !== "Reset password" && (
-          <Field
-            label="Password"
-            value={password}
-            set={setPass}
-            required
-            type="password"
-          />
-        )}
-        <button disabled={busy}>
-          {busy ? "Please wait…" : mode}
-          <ArrowRight size={17} />
-        </button>
-      </form>
-      {!reset && (
-        <>
-          <button
-            className="alt"
-            onClick={() =>
-              setMode(mode === "Sign in" ? "Create account" : "Sign in")
-            }
-          >
-            {mode === "Sign in" ? "Create account" : "Sign in"}
-          </button>
-          {mode === "Sign in" && (
-            <button className="ghost" onClick={() => setMode("Reset password")}>
-              Forgot password?
-            </button>
+    <div className="auth-layout">
+      <div className="auth-art">
+        <BadgeArt />
+      </div>
+      <div className="stack auth-form">
+        <span className="tag">
+          {returning
+            ? "Your invitation"
+            : loc.pathname === "/passport"
+              ? "My passes"
+              : "TrackTheEvent"}
+        </span>
+        <h1>{mode}</h1>
+        <p>
+          {mode === "Sign in"
+            ? returning
+              ? "Sign in to return to your invitation."
+              : loc.pathname === "/passport"
+                ? "Find your tickets, attendance and certificates."
+                : "Access your events, staff tools and passes."
+            : mode === "Create account"
+              ? "Use an email you can verify. Choose a password with at least 8 characters."
+              : mode === "Reset password"
+                ? "We’ll email you a password reset link."
+                : "Choose a new password for your account."}
+        </p>
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+        >
+          {!reset && (
+            <Field
+              label="Email"
+              value={email}
+              set={set}
+              required
+              type="email"
+            />
           )}
-          {import.meta.env.VITE_GOOGLE_LOGIN === "true" && (
+          {mode !== "Reset password" && (
+            <Field
+              label="Password"
+              value={password}
+              set={setPass}
+              required
+              type="password"
+            />
+          )}
+          <button disabled={busy}>
+            {busy ? "Please wait…" : mode}
+            <ArrowRight size={17} />
+          </button>
+        </form>
+        {!reset && (
+          <>
             <button
+              className="alt"
               onClick={() =>
-                client.auth.signInWithOAuth({
-                  provider: "google",
-                  options: { redirectTo: location.origin + next },
-                })
+                setMode(mode === "Sign in" ? "Create account" : "Sign in")
               }
             >
-              Continue with Google
+              {mode === "Sign in" ? "Create account" : "Sign in"}
             </button>
-          )}
-        </>
-      )}
+            {mode === "Sign in" && (
+              <button
+                className="ghost"
+                onClick={() => setMode("Reset password")}
+              >
+                Forgot password?
+              </button>
+            )}
+            {import.meta.env.VITE_GOOGLE_LOGIN === "true" && (
+              <button
+                onClick={() =>
+                  client.auth.signInWithOAuth({
+                    provider: "google",
+                    options: { redirectTo: oauthDestination() },
+                  })
+                }
+              >
+                Continue with Google
+              </button>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -464,7 +451,7 @@ function App() {
       <main>
         <Suspense fallback={<Loading />}>
           <Routes>
-            <Route path="/" element={<Discover />} />
+            <Route path="/" element={<Landing />} />
             <Route path="/account" element={secure(<Account />)} />
             <Route path="/login" element={<Login />} />
             <Route path="/reset" element={<Login reset />} />
@@ -472,11 +459,14 @@ function App() {
             <Route path="/edit/:org/:id?" element={secure(<Editor />)} />
             <Route path="/manage/:id" element={secure(<Manage />)} />
             <Route path="/scan/:id" element={secure(<Scan />)} />
-            <Route path="/e/:slug" element={<Book />} />
-            <Route path="/pass" element={<Passes />} />
+            <Route
+              path="/e/:slug"
+              element={<Book key={loc.pathname + loc.hash} />}
+            />
+            <Route path="/pass" element={<Passes key={loc.hash} />} />
             <Route path="/passport" element={secure(<Passes />)} />
-            <Route path="/verify/:id" element={<Passes />} />
-            <Route path="*" element={<Link to="/">Return to events</Link>} />
+            <Route path="/verify/:id" element={<Passes key={loc.hash} />} />
+            <Route path="*" element={<Link to="/">Return home</Link>} />
           </Routes>
         </Suspense>
       </main>
@@ -484,7 +474,7 @@ function App() {
         <span>TrackTheEvent</span>
         <span>INR · Simulated payments only</span>
       </footer>
-      <Toaster richColors position="top-center" />
+      <Toaster richColors position="bottom-right" />
     </Auth.Provider>
   );
 }

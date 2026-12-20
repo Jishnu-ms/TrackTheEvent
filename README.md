@@ -1,5 +1,7 @@
 # TrackTheEvent
 
+[Open TrackTheEvent](https://tracktheevent.pages.dev/) · [Organizer workspace](https://tracktheevent.pages.dev/work) · [Attendee passport](https://tracktheevent.pages.dev/passport)
+
 Create an event, share registration, reserve seats and verify attendance before issuing certificates. This repository uses a React client and a Supabase project. There is no separate application server to run. All prices are in Indian rupees. **Every payment is simulated.**
 
 See [deployment and test notes](DEPLOYMENT.md) for the verified scope and current limitations.
@@ -128,7 +130,7 @@ The script starts an isolated loopback-only test cluster, installs minimal Auth 
 
 ### Deploy on Cloudflare Pages
 
-Use the Pages free plan. Connect only this repository, select main, use Node 24, build with `npm ci && npm run build` and publish `dist`. Set the two VITE client variables before the first build. For Direct Upload use the built dist directory as the site root. There is no top-level 404.html so Pages can route deep links to the SPA. Configure Supabase redirects after the origin is assigned. Test discovery, private links, recovery, camera access and a certificate check from a second device.
+The current site uses Cloudflare Pages Direct Upload. A push to main does not trigger a release. Rebuild with the correct client values and upload the contents of dist to the existing project after tests pass. For a new site, use the Pages free plan. Connect only this repository, select main, use Node 24, build with `npm ci && npm run build` and publish `dist`. Set the two VITE client variables before the first build. For Direct Upload use the built dist directory as the site root. There is no top-level 404.html so Pages can route deep links to the SPA. Configure Supabase redirects after the origin is assigned. Test discovery, private links, recovery, camera access and a certificate check from a second device.
 
 See [Cloudflare limits](https://developers.cloudflare.com/pages/platform/limits/), [Cloudflare terms](https://www.cloudflare.com/terms/), [Supabase quotas](https://supabase.com/pricing) and [SMTP constraints](https://supabase.com/docs/guides/auth/auth-smtp). At review time Pages Free supported 500 builds per month. Supabase Free listed 500 MB database, 1 GB object storage, 5 GB uncached egress and 50,000 monthly active users. Inactive projects may pause after a week. Free quotas and terms can change. Keep billing disabled, watch provider usage and pause registration before capacity is exhausted. The app does not purchase upgrades.
 
@@ -141,4 +143,3 @@ See [Cloudflare limits](https://developers.cloudflare.com/pages/platform/limits/
 - **Seat appears held** — refresh availability and wait for the server deadline. A new booking attempt also removes expired holds.
 - **Storage error** — sign in, verify the MIME type, keep files under 2 MB and check the account's upload count.
 - **Build fails** — check Node version, install the lockfile with npm ci and use the current project settings. Do not commit .env.local.
-

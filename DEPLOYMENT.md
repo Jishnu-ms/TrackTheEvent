@@ -1,6 +1,6 @@
 # Deployment and verification record
 
-20 December 2026 · TrackTheEvent · main
+20 December 2026 · [Live site](https://tracktheevent.pages.dev/) · [Deployed application revision](https://github.com/Jishnu-ms/TrackTheEvent/commit/eff05e4be22bb4a23c74af3571f0d6cdb8b9d5bf)
 
 ## Hosted services
 
@@ -15,8 +15,12 @@
 | Security | No Supabase security warnings after hardening. Private tables intentionally have deny-all RLS with no direct data policies. Anonymous checks denied direct ticket reads, order updates and maintenance execution |
 | Public API | Discovery returned HTTP 200 with an empty result. Unknown certificate lookup returned no certificate. No production test orders or demo events were inserted |
 | Edge Function | assistant active, missing authorization returned HTTP 401. Function validates the caller through the ownership RPC. No Gemini secret configured |
-| Frontend | Production Vite build generated. Cloudflare Pages publication and live browser smoke test pending |
+| Frontend | Cloudflare Pages Direct Upload succeeded for all 24 files. Live browser loaded the Supabase-backed directory. No Git auto-deployment configured |
 | Money | INR simulation exclusively. No payment-provider accounts, merchant keys, live charges or upgrades created |
+
+## Public URL verification
+
+The root, /login, /work, /passport, /reset and /verify/unknown returned HTTP 200 and matched the local production index byte-for-byte. The main JavaScript and CSS bundles also matched. These are route and artifact checks. They do not verify a signed-in session or recovery email.
 
 ## Local checks
 
@@ -26,7 +30,7 @@
 
 ## Remaining release checks and limits
 
-1. Publish the built frontend to a free Pages origin, configure Auth redirects and verify HTTPS deep links. Test sign-up, verification and recovery with custom SMTP. Confirm delivery to an external attendee.
+1. Configure Auth redirects for the Pages origin. Test sign-up, verification and recovery with custom SMTP. Confirm delivery to an external attendee.
 2. Verify a real device camera, interrupted connections and staff assignments on separate devices. The scanner requires connectivity. Independent offline scanning and encrypted offline synchronization are absent.
 3. Verify cross-device inventory under sustained load and provider quotas. The current event-level lock favors consistency over throughput. Dashboard data is fetched for an event and paginated in the browser. A larger rollout needs server-side paging, retention policies, stronger abuse controls and monitoring.
 4. Treat Gemini as disabled. Draft templates and private pgvector-based lexical retrieval work independently of model access. The Q&A interface returns excerpts, not generated multi-turn answers. No LLM conversation archive, predictive model or semantic embedding provider has been validated.

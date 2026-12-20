@@ -87,6 +87,7 @@ $$;
 create function validate_event(e events) returns void language plpgsql as $$
 declare j jsonb; item jsonb; s jsonb:=e.settings;
 begin
+ perform require((s->>'zone') is null or exists(select from pg_timezone_names where name=s->>'zone'),'Unsupported time zone');
  perform require(jsonb_array_length(s->'types') between 1 and 30,'Add a ticket category');
  perform require((s->>'threshold')::numeric between 1 and 100 and (s->>'grace')::int between 0 and 120 and (s->>'meals')::int between 0 and 20,'Invalid attendance or meal policy');
  perform require(nullif(s->>'opens','')::timestamptz is null or coalesce(nullif(s->>'closes','')::timestamptz,e.ends)>(s->>'opens')::timestamptz,'Check registration dates');
@@ -278,7 +279,7 @@ begin
  end if;
  insert into scans(event,ticket,actor,action,session_key,gate,result,created) values(e.id,case when t.event=e.id then t.id end,auth.uid(),a,k,left(p->>'gate',60),result,ts);
  if result='Valid' then perform touch(e.id); if ts>=e.ends then perform issue(t,e); end if; end if;
- return jsonb_build_object('result',result)||case when t.event=e.id then jsonb_build_object('name',t.name,'seat',t.seat,'type',o.type,'state',o.state) else '{}'::jsonb end;
+ return jsonb_build_object('result',result)||case when t.event=e.id then jsonb_build_object('name',t.name,'seat',t.seat,'type',(select title from types where event=e.id and key=o.type),'state',o.state) else '{}'::jsonb end;
 exception when invalid_text_representation then
  insert into scans(event,actor,action,gate,result) values(e.id,auth.uid(),a,left(p->>'gate',60),'Invalid ticket');
  return '{"result":"Invalid ticket"}'::jsonb;
@@ -301,7 +302,7 @@ begin
   perform require(admin and o.state='review');
   perform close_order(o,'rejected');
  elsif op='cancel' then
-  perform require(o.state in ('waiting','held','review','confirmed') and (admin or ((e.settings->>'cancel')::boolean and now()<e.starts)),'Cannot cancel this booking');
+  perform require(o.state in ('waiting','held','review','confirmed') and (admin or o.state<>'confirmed' or ((e.settings->>'cancel')::boolean and now()<e.starts)),'Cannot cancel this booking');
   perform close_order(o,case when o.state='confirmed' and o.amount>0 then 'refunded' else 'cancelled' end);
  elsif op='transfer' then
   perform require(admin and (e.settings->>'transfer')::boolean and now()<e.starts and o.state='confirmed' and (select count(*) from tickets where booking=o.id)=1);
@@ -339,7 +340,7 @@ begin
  'notices',coalesce((select jsonb_agg(to_jsonb(m) order by created desc) from notices m where event=e.id),'[]'));
 end$$;
 
-create function public.track(op text, p jsonb default '{}') returns jsonb language plpgsql security definer set search_path=tte,pg_catalog as $$
+create function tte.track(op text, p jsonb default '{}') returns jsonb language plpgsql security definer set search_path=pg_catalog,tte,pg_temp as $$
 declare
  u uuid:=auth.uid(); e events; t tickets; o orders; oid uuid; eid uuid; v jsonb; j jsonb; is_admin boolean;
  email_addr text; n int; a text; q text; target uuid;
@@ -366,6 +367,13 @@ begin
   update staff set member=u where email=email_addr and member is null;
   return jsonb_build_object('profile',(select to_jsonb(b) from people b where b.id=u),'orgs',coalesce((select jsonb_agg(to_jsonb(b) order by b.created) from orgs b where b.owner_id=u),'[]'),
    'assigned',coalesce((select jsonb_agg(jsonb_build_object('id',b.id,'title',b.title,'permissions',s.permissions,'sessions',b.settings->'sessions')) from events b join staff s on s.event=b.id join orgs w on w.id=b.org where s.member=u and not w.frozen),'[]'));
+ elsif op='delete_account' then
+  perform require(u is not null and not is_admin);
+  perform require(not exists(select from events e1 join orgs w on w.id=e1.org where w.owner_id=u),'Transfer or remove organized events before closing this account. Contact support for an ownership review.');
+  delete from staff where member=u;
+  delete from orgs where owner_id=u;
+  delete from auth.users where id=u;
+  return '{}';
  elsif op='profile' then
   perform require(u is not null);
   update people set display_name=left(p->>'name',100) where id=u; return '{}';
@@ -472,10 +480,10 @@ begin
  insert into audit(actor,event,action,detail) values(u,e.id,op,p-'code'-'access');
  perform touch(e.id);return '{}';
 end$$;
-revoke all on function public.track(text,jsonb) from public;
-grant execute on function public.track(text,jsonb) to anon,authenticated;
+revoke all on function tte.track(text,jsonb) from public;
 
-create function tte.jobs() returns void language plpgsql security definer set search_path=tte,pg_catalog as $$
+
+create function tte.jobs() returns void language plpgsql security definer set search_path=pg_catalog,tte,pg_temp as $$
 declare e events; t tickets;
 begin
  delete from limits where period<now()-interval '1 day';

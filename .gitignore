@@ -1,0 +1,9 @@
+.env*
+!.env.example
+node_modules/
+dist/
+*.log
+playwright-report/
+test-results/
+supabase/.temp/
+.wrangler/

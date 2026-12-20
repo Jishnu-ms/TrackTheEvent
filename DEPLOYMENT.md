@@ -7,7 +7,7 @@
 | Check | Result |
 | --- | --- |
 | Supabase | Jishnu organization, Free plan, project nnquiyhcwkvmohflqbpa in eu-central-1. Project reported healthy |
-| Database | All three tracked migrations applied. Local filenames match remote migration history |
+| Database | All four tracked migrations applied. Local filenames match remote migration history |
 | Auth | Email sign-up enabled, confirmation required. Google disabled at inspection. Delivery to outside addresses has not been verified |
 | Storage | Public tte-brand and private tte-forms present. File access and MIME restrictions configured. Live upload and signed download still need a signed-in test |
 | Realtime | tte_updates in supabase_realtime. Two-device hosted synchronization still needs verification |
